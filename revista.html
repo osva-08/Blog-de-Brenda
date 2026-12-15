@@ -6,7 +6,6 @@
 
     <title>Revista GONGOLÍ</title>
 
-    <!-- PDF.js -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
     <style>
@@ -40,6 +39,27 @@
             margin-bottom: 25px;
         }
 
+        #libro {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            gap: 2px;
+            width: 100%;
+            padding: 15px;
+            background: #242424;
+            overflow: hidden;
+        }
+
+        .pagina {
+            display: block;
+            flex: 1 1 50%;
+            width: 50%;
+            min-width: 0;
+            height: auto;
+            background: white;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.5);
+        }
+
         .controles {
             margin: 20px 0;
         }
@@ -64,26 +84,6 @@
             cursor: not-allowed;
         }
 
-        #libro {
-            display: flex;
-            justify-content: center;
-            align-items: flex-start;
-            gap: 4px;
-            width: 100%;
-            overflow: auto;
-            padding: 10px 0;
-            background: #242424;
-        }
-
-        .pagina {
-            display: block;
-            width: 50%;
-            max-width: 650px;
-            height: auto;
-            background: white;
-            box-shadow: 0 3px 12px rgba(0,0,0,0.5);
-        }
-
         #estado {
             color: #ccc;
             margin: 15px;
@@ -91,7 +91,8 @@
 
         #contador {
             color: #ccc;
-            margin-top: 15px;
+            margin-top: 20px;
+            font-size: 18px;
         }
 
         .volver {
@@ -105,26 +106,23 @@
             text-decoration: underline;
         }
 
-        @media(max-width: 700px) {
+        @media(max-width: 600px) {
             body {
                 padding: 8px;
             }
 
             .container {
-                padding: 10px;
+                padding: 12px;
             }
 
             #libro {
+                padding: 5px;
                 gap: 2px;
             }
 
-            .pagina {
-                width: 50%;
-            }
-
             button {
-                padding: 10px 14px;
-                font-size: 13px;
+                padding: 12px 18px;
+                font-size: 14px;
             }
         }
     </style>
@@ -136,8 +134,14 @@
 
     <h1>Revista GONGOLÍ</h1>
 
+    <p class="descripcion">
+        Revista estudiantil · Número 1 · Diciembre 2026
+    </p>
+
+    <div id="estado">Preparando revista...</div>
 
     <div class="controles">
+
         <button id="anterior" disabled>
             ← Anterior
         </button>
@@ -145,11 +149,10 @@
         <button id="siguiente" disabled>
             Siguiente →
         </button>
+
     </div>
 
-    <div id="libro">
-        <p>Cargando páginas...</p>
-    </div>
+    <div id="libro"></div>
 
     <p id="contador"></p>
 
@@ -160,6 +163,7 @@
 </div>
 
 <script>
+
     pdfjsLib.GlobalWorkerOptions.workerSrc =
         "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
@@ -173,38 +177,39 @@
     const contador = document.getElementById("contador");
 
     async function cargarRevista() {
+
         try {
+
+            estado.textContent = "Cargando GONGOLÍ...";
+
             pdf = await pdfjsLib.getDocument("revista.pdf").promise;
 
             totalPaginas = pdf.numPages;
 
             await mostrarPaginas();
 
-            document.getElementById("anterior").disabled = false;
-            document.getElementById("siguiente").disabled = false;
-
             estado.textContent = "¡GONGOLÍ está lista!";
 
         } catch (error) {
+
             estado.textContent = "Error al cargar el PDF.";
             console.error(error);
+
         }
     }
 
     async function dibujarPagina(numero, canvas) {
+
         const pagina = await pdf.getPage(numero);
 
-        const contenedor = libro.clientWidth || 1200;
-
-        const anchoDisponible =
-            Math.min(650, (contenedor - 30) / 2);
+        const anchoDisponible = libro.clientWidth - 32;
+        const anchoPagina = anchoDisponible / 2;
 
         const viewportOriginal = pagina.getViewport({
             scale: 1
         });
 
-        const escala =
-            anchoDisponible / viewportOriginal.width;
+        const escala = anchoPagina / viewportOriginal.width;
 
         const pixelRatio = Math.min(
             window.devicePixelRatio || 1,
@@ -218,82 +223,95 @@
         canvas.width = Math.ceil(viewport.width);
         canvas.height = Math.ceil(viewport.height);
 
-        canvas.style.width = (viewport.width / pixelRatio) + "px";
-        canvas.style.height = (viewport.height / pixelRatio) + "px";
+        canvas.style.width = anchoPagina + "px";
+        canvas.style.height =
+            (viewport.height / pixelRatio) + "px";
 
         await pagina.render({
             canvasContext: canvas.getContext("2d"),
             viewport: viewport
         }).promise;
+
     }
 
     async function mostrarPaginas() {
+
         if (renderizando) return;
 
         renderizando = true;
 
         try {
+
             libro.innerHTML = "";
 
-            let paginas = [];
-
-            // Portada sola
-            if (paginaActual === 1) {
-                paginas = [1, 0];
-            } else {
-                paginas = [
-                    paginaActual,
-                    Math.min(paginaActual + 1, totalPaginas)
-                ];
-            }
+            // Mostrar siempre dos páginas consecutivas
+            const paginas = [
+                paginaActual,
+                paginaActual + 1
+            ];
 
             for (const numero of paginas) {
+
                 const canvas = document.createElement("canvas");
+
                 canvas.className = "pagina";
 
-                if (numero === 0) {
-                    canvas.style.visibility = "hidden";
-                } else {
+                if (numero <= totalPaginas) {
+
                     await dibujarPagina(numero, canvas);
+
+                } else {
+
+                    // Espacio vacío si el PDF termina en página impar
+                    canvas.style.visibility = "hidden";
+
                 }
 
                 libro.appendChild(canvas);
+
             }
 
             contador.textContent =
-                "Páginas " + paginas.filter(n => n > 0).join(" y ") +
+                "Páginas " + paginaActual +
+                " y " + Math.min(paginaActual + 1, totalPaginas) +
                 " de " + totalPaginas;
 
             document.getElementById("anterior").disabled =
                 paginaActual <= 1;
 
             document.getElementById("siguiente").disabled =
-                paginaActual >= totalPaginas;
+                paginaActual + 1 >= totalPaginas;
 
         } catch (error) {
+
             estado.textContent = "Error al mostrar las páginas.";
             console.error(error);
+
         } finally {
+
             renderizando = false;
+
         }
     }
 
     async function paginaAnterior() {
+
         if (paginaActual <= 1 || renderizando) return;
 
-        paginaActual =
-            paginaActual === 2 ? 1 : paginaActual - 2;
+        paginaActual = Math.max(1, paginaActual - 2);
 
         await mostrarPaginas();
+
     }
 
     async function paginaSiguiente() {
-        if (paginaActual >= totalPaginas || renderizando) return;
 
-        paginaActual =
-            paginaActual === 1 ? 2 : paginaActual + 2;
+        if (paginaActual + 1 >= totalPaginas || renderizando) return;
+
+        paginaActual += 2;
 
         await mostrarPaginas();
+
     }
 
     document.getElementById("anterior").addEventListener(
@@ -305,6 +323,7 @@
     );
 
     cargarRevista();
+
 </script>
 
 </body>
